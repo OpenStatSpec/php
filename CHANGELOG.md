@@ -269,7 +269,8 @@ ownership checks are retained; this release requires no new migration.
   specification v0.1.0 at commit `d287c2cde9ade71f04e27dd012caec876901aed5`.
 
 [Unreleased]: https://github.com/OpenStatSpec/php/compare/v0.9.0...HEAD
-[0.9.0]: https://github.com/OpenStatSpec/php/compare/v0.8.3...v0.9.0
+[0.9.0]: https://github.com/OpenStatSpec/php/compare/v0.8.4...v0.9.0
+[0.8.4]: https://github.com/OpenStatSpec/php/compare/v0.8.3...v0.8.4
 [0.8.1]: https://github.com/OpenStatSpec/php/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/OpenStatSpec/php/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/OpenStatSpec/php/compare/v0.7.0...v0.7.1
