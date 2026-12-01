@@ -12,9 +12,9 @@ final class SpecificationPinTest extends TestCase
 {
     public function testEverySpecificationCheckoutUsesTheReleasedSpecificationCommit(): void
     {
-        self::assertSame('v0.5.0', CapabilityDeclaration::SPECIFICATION_RELEASE);
+        self::assertSame('v0.6.0', CapabilityDeclaration::SPECIFICATION_RELEASE);
         self::assertSame(
-            '864e84479f554b8ee250ffed44c4dfb963750d4a',
+            'd76121ec343cf9614fb8ad2f8cc50f72ee29966e',
             CapabilityDeclaration::SPECIFICATION_COMMIT,
         );
         $workflowFiles = glob(dirname(__DIR__, 2) . '/.github/workflows/*.{yml,yaml}', GLOB_BRACE);
@@ -68,6 +68,7 @@ final class SpecificationPinTest extends TestCase
             'conformance/spss-syntax-frontend-0.2.json',
             'conformance/in-place-transformation-0.1.json',
             'conformance/in-place-transformation-0.2.json',
+            'docs/conformance-supplement-0.6.md',
         ] as $relative) {
             self::assertFileExists(SpecificationManifest::path($relative));
         }

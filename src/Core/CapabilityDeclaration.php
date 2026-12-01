@@ -19,8 +19,8 @@ use PDO;
 final readonly class CapabilityDeclaration implements JsonSerializable
 {
     public const SPECIFICATION_STATUS = 'released';
-    public const SPECIFICATION_RELEASE = 'v0.5.0';
-    public const SPECIFICATION_COMMIT = '864e84479f554b8ee250ffed44c4dfb963750d4a';
+    public const SPECIFICATION_RELEASE = 'v0.6.0';
+    public const SPECIFICATION_COMMIT = 'd76121ec343cf9614fb8ad2f8cc50f72ee29966e';
 
     private Connection $connection;
 

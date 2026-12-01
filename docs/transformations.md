@@ -184,10 +184,13 @@ composer check
 They cover all 4 Plan 0.1, 26 Plan 0.2, 44 Frontend 0.2, 6 In-Place 0.1,
 and 11 In-Place 0.2 manifest cases, plus all 90 effective Frontend 0.3 cases
 (35 declared plus inherited cases minus the two comment supersessions).
+They also run the v0.6.0 supplement manifests: 43 Frontend cases (the Frontend
+0.1 boundary case is skipped, as PHP does not claim Frontend 0.1), 2 + 2 Plan,
+1 In-Place 0.1 and 9 SAV/ZSAV fixtures.
 Frontend checks compare source/plan hashes, exact inherited plans, diagnostics
 and declared metadata preservation. Use
 `OPENSTATSPEC_SPECIFICATION_DIR=/tmp/openstatspec-alignment-spec` for the
-alignment checkout at unchanged commit `864e84479f554b8ee250ffed44c4dfb963750d4a`.
+alignment checkout at commit `d76121ec343cf9614fb8ad2f8cc50f72ee29966e`.
 The public Frontend 0.3 → native SQLite apply regression checks UNKNOWN,
 metadata, provenance and unchanged dataset/table identity without extra data
 artifacts or history. All 20 jobs in the
