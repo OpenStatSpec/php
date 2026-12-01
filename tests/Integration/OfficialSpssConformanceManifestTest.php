@@ -26,13 +26,26 @@ final class OfficialSpssConformanceManifestTest extends TestCase
 {
     public function testEveryManifestRequirementRunsThroughEveryAvailableProfile(): void
     {
+        $this->runManifest('spss-sav-zsav-1.0.json');
+    }
+
+    public function testEverySupplementRequirementRunsThroughEveryAvailableProfile(): void
+    {
+        $this->runManifest('spss-sav-zsav-1.0-supplement-1.json');
+    }
+
+    private function runManifest(string $file): void
+    {
         $specification = $this->specificationRoot();
-        $manifest = $this->manifest($specification);
+        $manifest = $this->manifest($specification, $file);
+        $supplement = isset($manifest['supplement_to']);
         $engine = new PhpSpssEngine();
 
         foreach ($this->profiles() as $profile => $pdo) {
             $adapter = new SpssAdapter($pdo, $engine);
-            $this->assertRequiredCapabilities($manifest, $adapter, $profile);
+            if (!$supplement) {
+                $this->assertRequiredCapabilities($manifest, $adapter, $profile);
+            }
             $executed = [];
             foreach ($manifest['fixtures'] as $fixture) {
                 self::assertIsArray($fixture);
@@ -65,11 +78,21 @@ final class OfficialSpssConformanceManifestTest extends TestCase
                     continue;
                 }
 
+                $special = array_intersect($expectations, ['negative_zero_preserved_refused_or_reported', 'nan_preserved_refused_or_declared_null']);
+                if ($special !== []) {
+                    self::assertSame(['import', 'semantic_round_trip'], $directions);
+                    $this->assertSpecialNumericOutcome($pdo, $adapter, $profile, $id, array_values($special)[0]);
+                    $executed[] = $id;
+                    continue;
+                }
+
                 $sourcePath = $specification . '/conformance/' . $source;
                 self::assertFileExists($sourcePath, 'Missing official fixture: ' . $id);
                 $extension = strtolower(pathinfo($sourcePath, PATHINFO_EXTENSION));
                 self::assertContains($extension, ['sav', 'zsav']);
-                self::assertContains('import', $directions, $id . ': fixture must exercise import');
+                if (!$supplement) {
+                    self::assertContains('import', $directions, $id . ': fixture must exercise import');
+                }
                 $token = bin2hex(random_bytes(8));
                 $datasetName = 'official_' . $profile . '_' . str_replace('-', '_', $id) . '_' . $token;
                 $targetPath = sys_get_temp_dir() . '/openstatspec-official-' . $token . '.' . $extension;
@@ -81,10 +104,10 @@ final class OfficialSpssConformanceManifestTest extends TestCase
                     self::assertSame([], $import->diagnostics);
                     $this->assertCanonicalShape($pdo, $datasetName, $sourceDataset);
                     if (is_array($expectedCatalog)) {
-                        $this->assertExpectedCatalog($pdo, $datasetName, $expectedCatalog, $profile . '/' . $id);
+                        $this->assertExpectedCatalog($pdo, $datasetName, $expectedCatalog, $profile . '/' . $id, $supplement);
                     }
 
-                    if (in_array('export', $directions, true)) {
+                    if (in_array('export', $directions, true) || in_array('semantic_round_trip', $directions, true)) {
                         $export = $adapter->export($datasetName, $targetPath);
                         self::assertSame([], $export->diagnostics);
                     }
@@ -99,6 +122,22 @@ final class OfficialSpssConformanceManifestTest extends TestCase
                         self::assertSame($sourceDataset->technicalMetadata->encoding, $roundTrip->technicalMetadata->encoding, $context . ': source encoding');
                         $roundTripCompared = true;
                     }
+                    if (in_array('attribute_export_order', $expectations, true)) {
+                        self::assertIsArray($expectedCatalog);
+                        $exported = $engine->read($targetPath);
+                        self::assertSame(
+                            $expectedCatalog['dataset_attribute_export_order'],
+                            array_map(static fn(\SPSS\Sav\FileAttribute $attribute): string => $attribute->name, $exported->metadata->attributes()),
+                            $profile . '/' . $id . ': dataset attribute export order',
+                        );
+                        $exportedVariables = [];
+                        foreach ($exported->variables() as $variable) {
+                            $exportedVariables[$variable->name] = array_map(static fn(\SPSS\Sav\VariableAttribute $attribute): string => $attribute->name, $variable->attributes());
+                        }
+                        foreach ($expectedCatalog['variable_attribute_export_order'] as $expectedVariable) {
+                            self::assertSame($expectedVariable['names'], $exportedVariables[$expectedVariable['variable']] ?? null, $profile . '/' . $id . ': variable attribute export order');
+                        }
+                    }
                     foreach ($expectations as $expectation) {
                         $this->assertCanonicalExpectation($pdo, $datasetName, $expectation, $roundTripCompared);
                     }
@@ -112,18 +151,77 @@ final class OfficialSpssConformanceManifestTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function manifest(string $specification): array
+    private function manifest(string $specification, string $file): array
     {
-        $contents = file_get_contents($specification . '/conformance/spss-sav-zsav-1.0.json');
+        $contents = file_get_contents($specification . '/conformance/' . $file);
         if (!is_string($contents)) {
             throw new RuntimeException('Could not read the official conformance manifest.');
         }
         $manifest = json_decode($contents, true, flags: JSON_THROW_ON_ERROR);
         self::assertIsArray($manifest);
         self::assertSame('1.0', $manifest['manifest_version'] ?? null);
-        self::assertIsArray($manifest['required_capabilities'] ?? null);
+        if (!isset($manifest['supplement_to'])) {
+            self::assertIsArray($manifest['required_capabilities'] ?? null);
+        }
         self::assertIsArray($manifest['fixtures'] ?? null);
         return $manifest;
+    }
+
+    /**
+     * Generates the runner-made fixture of the supplement (one numeric variable,
+     * three cases) and checks that the special value is stored exactly, refused
+     * before mutation, or (negative zero only) imported with a reported loss.
+     */
+    private function assertSpecialNumericOutcome(PDO $pdo, SpssAdapter $adapter, string $profile, string $id, string $expectation): void
+    {
+        $bits = $expectation === 'negative_zero_preserved_refused_or_reported'
+            ? ['0000000000000000', '8000000000000000', '3ff0000000000000']
+            : ['3ff0000000000000', '7ff8000000000000', '4000000000000000'];
+        $variable = new VariableMetadata(
+            'value',
+            \SPSS\Sav\VariableType::NUMERIC,
+            0,
+            new \SPSS\Sav\VariableFormat(5, 8, 2),
+            new \SPSS\Sav\VariableFormat(5, 8, 2),
+            valueLabels: new ValueLabelSet([], ['value']),
+            dictionaryIndex: 1,
+        );
+        $rows = array_map(static function (string $value): array {
+            $float = unpack('E', (string) hex2bin($value));
+            self::assertIsArray($float);
+            return [$float[1]];
+        }, $bits);
+        $sourcePath = sys_get_temp_dir() . '/openstatspec-' . $id . '-' . bin2hex(random_bytes(6)) . '.sav';
+        (new PhpSpssEngine())->write($sourcePath, new Dataset(new VariableDictionary([$variable]), $rows, new FileMetadata(), new FileTechnicalMetadata(sourceFormat: 'sav')));
+        $datasetName = 'special_' . $profile . '_' . str_replace('-', '_', $id) . '_' . bin2hex(random_bytes(5));
+        $adapter->migrateCatalog();
+        $tablesBefore = $this->tableNames($pdo);
+        $context = $profile . '/' . $id;
+
+        try {
+            $import = $adapter->import($sourcePath, $datasetName);
+        } catch (UnsupportedOperation) {
+            self::assertSame($tablesBefore, $this->tableNames($pdo), $context . ': refusal changed the schema');
+            self::assertSame(0, $this->scalarCount($pdo, 'SELECT COUNT(*) FROM dataset WHERE dataset_name = ?', [$datasetName]), $context . ': refusal left a dataset row');
+            return;
+        } finally {
+            @unlink($sourcePath);
+        }
+
+        $datasetId = (string) $this->scalar($pdo, 'SELECT dataset_id FROM dataset WHERE dataset_name = ?', [$datasetName]);
+        $table = (string) $this->scalar($pdo, 'SELECT physical_table_name FROM dataset WHERE dataset_id = ?', [$datasetId]);
+        $column = (string) $this->scalar($pdo, "SELECT physical_name FROM variable WHERE dataset_id = ? AND source_name = 'value'", [$datasetId]);
+        $quote = (new \OpenStatSpec\Sql\Connection($pdo))->profile;
+        $statement = $pdo->query('SELECT ' . $quote->quoteIdentifier($column) . ' FROM ' . $quote->quoteIdentifier($table) . ' ORDER BY ' . $quote->quoteIdentifier('__case_ordinal'));
+        self::assertInstanceOf(\PDOStatement::class, $statement);
+        $stored = array_map(static fn(mixed $value): string => bin2hex(pack('E', (float) $value)), $statement->fetchAll(PDO::FETCH_COLUMN));
+        if ($stored === $bits) {
+            return;
+        }
+        self::assertSame('negative_zero_preserved_refused_or_reported', $expectation, $context . ': NaN was neither stored exactly nor refused');
+        $reported = $this->scalarCount($pdo, "SELECT COUNT(*) FROM fidelity_event WHERE dataset_id = ? AND direction = 'import' AND source_item = 'value'", [$datasetId]);
+        self::assertGreaterThan(0, $reported, $context . ': negative zero changed without a reported loss');
+        self::assertNotSame([], $import->diagnostics, $context);
     }
 
     /** @param array<string, mixed> $manifest */
@@ -145,9 +243,51 @@ final class OfficialSpssConformanceManifestTest extends TestCase
     }
 
     /** @param array<string, mixed> $expected */
-    private function assertExpectedCatalog(PDO $pdo, string $datasetName, array $expected, string $context): void
+    private function assertExpectedCatalog(PDO $pdo, string $datasetName, array $expected, string $context, bool $supplement = false): void
     {
         $datasetId = (string) $this->scalar($pdo, 'SELECT dataset_id FROM dataset WHERE dataset_name = ?', [$datasetName]);
+
+        if (array_key_exists('dataset', $expected)) {
+            $row = $this->rows($pdo, 'SELECT * FROM dataset WHERE dataset_id = ?', [$datasetId])[0];
+            self::assertSame($expected['dataset'], array_intersect_key($row, $expected['dataset']), $context . ': dataset row');
+        }
+
+        if (array_key_exists('catalog_identity', $expected)) {
+            $row = $this->rows($pdo, 'SELECT contract_id, schema_version FROM catalog_identity', [])[0];
+            self::assertSame($expected['catalog_identity'], ['contract_id' => $row['contract_id'], 'schema_version' => (int) $row['schema_version']], $context . ': catalog identity');
+        }
+
+        if (array_key_exists('variables', $expected)) {
+            foreach ($expected['variables'] as $variable) {
+                $rows = $this->rows($pdo, 'SELECT measurement_level, variable_role, display_alignment FROM variable WHERE dataset_id = ? AND source_name = ?', [$datasetId, $variable['variable']]);
+                self::assertCount(1, $rows, $context . ': variable ' . $variable['variable']);
+                $columns = $variable;
+                unset($columns['variable']);
+                self::assertSame($columns, array_intersect_key($rows[0], $columns), $context . ': vocabulary of ' . $variable['variable']);
+            }
+        }
+
+        if (array_key_exists('missing_rules', $expected)) {
+            foreach ($expected['missing_rules'] as $rule) {
+                $rows = $this->rows($pdo, 'SELECT rule.ordinal, rule.rule_kind, rule.lower_special, rule.numeric_lower, rule.upper_special, rule.numeric_upper FROM missing_rule rule JOIN variable ON variable.variable_id = rule.variable_id WHERE variable.dataset_id = ? AND variable.source_name = ? AND rule.ordinal = ?', [$datasetId, $rule['variable'], $rule['ordinal']]);
+                self::assertCount(1, $rows, $context . ': missing rule of ' . $rule['variable']);
+                $actual = $rows[0];
+                foreach (['numeric_lower', 'numeric_upper'] as $bound) {
+                    $actual[$bound] = $actual[$bound] === null ? null : (float) $actual[$bound];
+                }
+                $actual['ordinal'] = (int) $actual['ordinal'];
+                self::assertSame($rule, ['variable' => $rule['variable']] + $actual, $context . ': missing rule endpoints');
+            }
+        }
+
+        if ($supplement && array_key_exists('multiple_response_sets', $expected)) {
+            foreach ($expected['multiple_response_sets'] as $set) {
+                $rows = $this->rows($pdo, 'SELECT set_name AS name, category_label_behavior, label_source FROM multiple_response_set WHERE dataset_id = ? AND set_name = ?', [$datasetId, $set['name']]);
+                self::assertCount(1, $rows, $context . ': multiple-response set ' . $set['name']);
+                self::assertSame($set, array_intersect_key($rows[0], $set), $context . ': multiple-response vocabulary');
+            }
+            unset($expected['multiple_response_sets']);
+        }
 
         if (array_key_exists('weight_variable', $expected)) {
             $actual = $this->scalar($pdo, 'SELECT variable.source_name FROM dataset_weight_variable weight JOIN variable ON variable.variable_id = weight.variable_id WHERE weight.dataset_id = ?', [$datasetId]);
@@ -277,7 +417,8 @@ final class OfficialSpssConformanceManifestTest extends TestCase
             'weight_variable' => self::assertSame(1, $count('SELECT COUNT(*) FROM dataset_weight_variable WHERE dataset_id = ?')),
             'variable_labels' => self::assertGreaterThan(0, $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND variable_label IS NOT NULL')),
             'print_write_formats' => self::assertSame($count('SELECT COUNT(*) FROM variable WHERE dataset_id = ?'), $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND print_format_family IS NOT NULL AND write_format_family IS NOT NULL')),
-            'measurement_level' => self::assertSame($count('SELECT COUNT(*) FROM variable WHERE dataset_id = ?'), $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND measurement_level IS NOT NULL')),
+            // An unknown measurement level is stored as NULL (Conformance Supplement 0.6).
+            'measurement_level' => self::assertGreaterThan(0, $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND measurement_level IS NOT NULL')),
             'variable_role' => self::assertSame($count('SELECT COUNT(*) FROM variable WHERE dataset_id = ?'), $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND variable_role IS NOT NULL')),
             'display_width' => self::assertSame($count('SELECT COUNT(*) FROM variable WHERE dataset_id = ?'), $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND display_width IS NOT NULL')),
             'display_alignment' => self::assertSame($count('SELECT COUNT(*) FROM variable WHERE dataset_id = ?'), $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND display_alignment IS NOT NULL')),
@@ -299,6 +440,12 @@ final class OfficialSpssConformanceManifestTest extends TestCase
             'multiple_response_string_counted_value' => self::assertGreaterThan(0, $count("SELECT COUNT(*) FROM multiple_response_set WHERE dataset_id = ? AND counted_value_kind = 'string' AND counted_string_value IS NOT NULL")),
             'multiple_response_category_label_behavior' => self::assertGreaterThan(0, $count('SELECT COUNT(*) FROM multiple_response_set WHERE dataset_id = ? AND category_label_behavior IS NOT NULL')),
             'multiple_response_label_source' => self::assertGreaterThan(0, $count('SELECT COUNT(*) FROM multiple_response_set WHERE dataset_id = ? AND label_source IS NOT NULL')),
+            // Checked against expected_catalog or after the export above.
+            'dataset_spec_version', 'catalog_schema_version', 'measurement_level_vocabulary', 'variable_role_vocabulary',
+            'display_alignment_vocabulary', 'category_label_behavior_vocabulary', 'label_source_vocabulary',
+            'lowest_highest_null_endpoints', 'attribute_export_order' => null,
+            'attribute_comparison_by_name' => self::assertTrue($roundTripCompared, $expectation . ' requires a semantic round trip'),
+            'physical_table_schema_rule' => $this->assertPhysicalTableSchema($pdo, $datasetId),
             default => throw new RuntimeException('Unimplemented conformance expectation: ' . $expectation),
         };
     }
@@ -369,6 +516,17 @@ final class OfficialSpssConformanceManifestTest extends TestCase
             };
         }
         self::assertSame(0, $this->scalarCount($pdo, 'SELECT COUNT(*) FROM datasets WHERE dataset_name = ?', [$datasetName]));
+    }
+
+    private function assertPhysicalTableSchema(PDO $pdo, string $datasetId): void
+    {
+        $schema = $this->scalar($pdo, 'SELECT physical_table_schema FROM dataset WHERE dataset_id = ?', [$datasetId]);
+        $namespace = match ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+            'sqlite' => null,
+            'pgsql' => $this->scalar($pdo, 'SELECT current_schema()', []),
+            default => $this->scalar($pdo, 'SELECT DATABASE()', []),
+        };
+        self::assertContains($schema, [null, $namespace]);
     }
 
     /** @return list<string> */
@@ -460,14 +618,30 @@ final class OfficialSpssConformanceManifestTest extends TestCase
             'alignment' => $variable->alignment,
             'columns' => $variable->columns,
             'role' => $variable->role,
-            'attributes' => $variable->attributes(),
+            'attributes' => $this->attributesByName($variable->attributes()),
         ], $variables);
     }
 
     /** @return array<string, mixed> */
     private function normativeMetadata(FileMetadata $metadata): array
     {
-        return ['label' => $metadata->label, 'weightVariableName' => $metadata->weightVariableName, 'documents' => $metadata->documents(), 'attributes' => $metadata->attributes(), 'variableSets' => $metadata->variableSets(), 'multipleResponseSets' => $metadata->multipleResponseSets()];
+        return ['label' => $metadata->label, 'weightVariableName' => $metadata->weightVariableName, 'documents' => $metadata->documents(), 'attributes' => $this->attributesByName($metadata->attributes()), 'variableSets' => $metadata->variableSets(), 'multipleResponseSets' => $metadata->multipleResponseSets()];
+    }
+
+    /**
+     * A round trip compares attribute value arrays by name, not the order of names.
+     *
+     * @param list<\SPSS\Sav\FileAttribute|\SPSS\Sav\VariableAttribute> $attributes
+     * @return array<string, list<string>>
+     */
+    private function attributesByName(array $attributes): array
+    {
+        $byName = [];
+        foreach ($attributes as $attribute) {
+            $byName[$attribute->name] = $attribute->values();
+        }
+        ksort($byName, SORT_STRING);
+        return $byName;
     }
 
     /** @return array<string, mixed> */

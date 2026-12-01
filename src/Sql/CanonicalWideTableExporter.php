@@ -81,15 +81,10 @@ final readonly class CanonicalWideTableExporter
                 label: $variable['variable_label'] === null ? null : $this->text($variable['variable_label']),
                 valueLabels: new ValueLabelSet($labels, [$name]),
                 missingValues: $this->missingValues($missingByVariable[$variableId] ?? []),
-                measure: match ($variable['measurement_level']) {
-                    'nominal' => Measure::NOMINAL,
-                    'ordinal' => Measure::ORDINAL,
-                    'scale' => Measure::SCALE,
-                    default => Measure::tryFrom($this->integer($variable['measurement_level'] ?? 0)) ?? Measure::UNKNOWN,
-                },
-                alignment: Alignment::tryFrom($this->integer($variable['display_alignment'] ?? 0)) ?? Alignment::LEFT,
+                measure: Measure::from($this->vocabularyCode($variable['measurement_level'], [0 => 'unknown'] + NormativeCatalog::MEASUREMENT_LEVELS) ?? 0),
+                alignment: Alignment::from($this->vocabularyCode($variable['display_alignment'], NormativeCatalog::DISPLAY_ALIGNMENTS) ?? 0),
                 columns: max(0, $this->integer($variable['display_width'] ?? 8)),
-                role: VariableRole::tryFrom($this->integer($variable['variable_role'] ?? 0)) ?? throw $this->invalid('Invalid variable role.'),
+                role: VariableRole::from($this->vocabularyCode($variable['variable_role'], NormativeCatalog::VARIABLE_ROLES) ?? 0),
                 attributes: $attributes,
                 dictionaryIndex: $this->integer($variable['source_ordinal']),
             );
@@ -253,6 +248,8 @@ final readonly class CanonicalWideTableExporter
         foreach ($rows as $row) {
             $attributes[$this->string($row['attribute_name'])][] = $this->text($row['attribute_value']);
         }
+        // Export order is by name in code-point order, whatever the server collation.
+        ksort($attributes, SORT_STRING);
         return $attributes;
     }
 
@@ -279,6 +276,25 @@ final readonly class CanonicalWideTableExporter
             throw $this->invalid('Invalid integer metadata.');
         }
         return (int) $value;
+    }
+
+    /**
+     * Accept the text vocabulary and the legacy numeric strings of earlier releases.
+     *
+     * @param array<int, string> $values
+     */
+    private function vocabularyCode(mixed $value, array $values): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+        $code = is_int($value) || (is_string($value) && ctype_digit($value))
+            ? (int) $value
+            : array_search($value, $values, true);
+        if (!is_int($code) || !array_key_exists($code, $values)) {
+            throw $this->invalid('Invalid variable vocabulary value.');
+        }
+        return $code;
     }
 
     private function text(mixed $value): string

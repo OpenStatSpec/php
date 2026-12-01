@@ -193,6 +193,7 @@ final readonly class CapabilityDeclaration implements JsonSerializable
                 'nan' => 'reject_before_mutation',
                 'positive_infinity' => 'reject_before_mutation',
                 'negative_infinity' => 'reject_before_mutation',
+                'negative_zero' => 'reject_before_mutation',
                 'system_missing' => 'sql_null',
             ] : null,
             'storage_evidence' => $name === 'dolt' ? [

@@ -71,25 +71,25 @@ final class SpssAdapterTest extends TestCase
     {
         $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         CatalogOwnership::ensure($pdo);
-        $pdo->exec('UPDATE catalog_identity SET schema_version = 1');
+        $pdo->exec('UPDATE catalog_identity SET schema_version = 4');
 
         (new SpssAdapter($pdo, new FakeSpssEngine($this->fixture())))->migrateCatalog();
 
-        self::assertSame([['schema_version' => 4]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
+        self::assertSame([['schema_version' => 1]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
     }
 
     public function testFailedMigrationDoesNotAdvanceOlderIdentityVersion(): void
     {
         $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         CatalogOwnership::ensure($pdo);
-        $pdo->exec('UPDATE catalog_identity SET schema_version = 1');
+        $pdo->exec('UPDATE catalog_identity SET schema_version = 4');
         $pdo->exec('CREATE TABLE datasets (application_id INTEGER PRIMARY KEY)');
 
         try {
             (new SpssAdapter($pdo, new FakeSpssEngine($this->fixture())))->migrateCatalog();
             self::fail('A malformed legacy catalogue unexpectedly migrated.');
         } catch (\PDOException|UnsupportedOperation) {
-            self::assertSame([['schema_version' => 1]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
+            self::assertSame([['schema_version' => 4]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
         }
     }
 
@@ -115,7 +115,7 @@ final class SpssAdapterTest extends TestCase
         $result = $adapter->import('fixture.sav', 'Old catalog import');
 
         self::assertSame(2, $result->caseCount);
-        self::assertSame([['schema_version' => 4]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
+        self::assertSame([['schema_version' => 1]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
     }
 
     public function testExportRequiresExplicitMigrationForOlderIdentityWithoutJournalMutation(): void
@@ -123,7 +123,7 @@ final class SpssAdapterTest extends TestCase
         $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $adapter = new SpssAdapter($pdo, new FakeSpssEngine($this->fixture()));
         $adapter->import('fixture.sav', 'Old catalog export');
-        $pdo->exec('UPDATE catalog_identity SET schema_version = 1');
+        $pdo->exec('DELETE FROM openstatspec_schema_migration WHERE version = 5');
         $before = self::rows($pdo, 'SELECT COUNT(*) AS operation_count FROM operation_catalog');
 
         try {
@@ -142,7 +142,37 @@ final class SpssAdapterTest extends TestCase
         unlink($target);
 
         self::assertSame(2, $result->caseCount);
-        self::assertSame([['schema_version' => 4]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
+        self::assertSame([['schema_version' => 1]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
+    }
+
+    public function testLegacyNumericVocabularyCatalogExportsAndMigratesToText(): void
+    {
+        $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $engine = new FakeSpssEngine($this->fixture());
+        $adapter = new SpssAdapter($pdo, $engine);
+        $adapter->import('fixture.sav', 'legacy vocabulary');
+        // The state a 0.8 release leaves: numeric codes, identity 4, migration marker 4.
+        $pdo->exec("UPDATE variable SET measurement_level = '1', variable_role = '3', display_alignment = '2'");
+        $pdo->exec('UPDATE catalog_identity SET schema_version = 4');
+        $pdo->exec('DELETE FROM openstatspec_schema_migration WHERE version = 5');
+        $target = sys_get_temp_dir() . '/oss-' . bin2hex(random_bytes(8)) . '.sav';
+
+        try {
+            $adapter->export('legacy vocabulary', $target);
+        } finally {
+            @unlink($target);
+        }
+        $exported = $engine->lastWrite()['dataset']->variables()[0];
+        self::assertSame([Measure::NOMINAL, VariableRole::NONE, Alignment::CENTER], [$exported->measure, $exported->role, $exported->alignment]);
+
+        $adapter->migrateCatalog();
+
+        self::assertSame(
+            [['measurement_level' => 'nominal', 'variable_role' => 'none', 'display_alignment' => 'center']],
+            self::rows($pdo, 'SELECT DISTINCT measurement_level, variable_role, display_alignment FROM variable'),
+        );
+        self::assertSame([['schema_version' => 1]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
+        self::assertSame([['version' => 5]], self::rows($pdo, 'SELECT version FROM openstatspec_schema_migration WHERE version = 5'));
     }
 
     public function testExportIsReadOnlyAndPreservesDestinationOnWriterFailure(): void
@@ -277,7 +307,7 @@ final class SpssAdapterTest extends TestCase
         $import = $adapter->import('fixture.sav', 'Customer survey');
 
         self::assertSame('Customer survey', $import->datasetName);
-        self::assertSame([['schema_version' => 4]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
+        self::assertSame([['schema_version' => 1]], self::rows($pdo, 'SELECT schema_version FROM catalog_identity'));
         self::assertSame(2, $import->caseCount);
         self::assertSame([], $import->diagnostics);
         self::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $import->operationId);
@@ -1142,7 +1172,7 @@ final class SpssAdapterTest extends TestCase
             self::rows($pdo, 'SELECT spec_version, source_format, physical_table_name, dataset_name, source_case_count FROM dataset'),
         );
         self::assertSame(
-            [['version' => 1], ['version' => 2], ['version' => 3], ['version' => 4]],
+            [['version' => 1], ['version' => 2], ['version' => 3], ['version' => 4], ['version' => 5]],
             self::rows($pdo, 'SELECT version FROM openstatspec_schema_migration ORDER BY version'),
         );
         self::assertSame(

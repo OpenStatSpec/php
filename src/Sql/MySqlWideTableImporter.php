@@ -469,6 +469,12 @@ final readonly class MySqlWideTableImporter
                     'The Dolt profile rejects non-finite SPSS numeric values before mutation.',
                 );
             }
+            if ($value === 0.0 && fdiv(1.0, $value) < 0) {
+                throw new UnsupportedOperation(
+                    DiagnosticCode::TargetCapabilityExceeded,
+                    'The MySQL-family profiles reject negative-zero SPSS dictionary values before mutation.',
+                );
+            }
 
             return ['numeric', Binary64::encode($value), null];
         }

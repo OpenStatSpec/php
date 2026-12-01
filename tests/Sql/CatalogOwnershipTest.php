@@ -216,7 +216,7 @@ final class CatalogOwnershipTest extends TestCase
 
         CatalogOwnership::ensure($pdo);
 
-        self::assertSame(4, (int) $this->query($pdo, 'SELECT schema_version FROM catalog_identity')->fetchColumn());
+        self::assertSame(1, (int) $this->query($pdo, 'SELECT schema_version FROM catalog_identity')->fetchColumn());
     }
 
     public function testCurrentVersionCannotBeMarkedBeforeAuditMigrationCompletes(): void
@@ -388,7 +388,7 @@ final class CatalogOwnershipTest extends TestCase
         CatalogOwnership::ensure($pdo);
 
         self::assertSame('openstatspec-strict-wide-table-v1', $this->query($pdo, 'SELECT contract_id FROM catalog_identity')->fetchColumn());
-        self::assertSame(3, (int) $this->query($pdo, 'SELECT schema_version FROM catalog_identity')->fetchColumn());
+        self::assertSame(1, (int) $this->query($pdo, 'SELECT schema_version FROM catalog_identity')->fetchColumn());
     }
 
     public function testIncompleteLegacyCatalogCannotClaimTheNamespace(): void
