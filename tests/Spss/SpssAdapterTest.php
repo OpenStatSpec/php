@@ -58,10 +58,13 @@ final class SpssAdapterTest extends TestCase
             'package' => 'openstatspec/spss-sav',
             'version' => '3.2.1',
             'active_version' => '3.2.1',
-            'claimed_version_range' => '>=3.0.0 <4.0.0',
+            'claimed_version_range' => '>=3.2.1 <4.0.0',
             'ci_tested_versions' => ['3.2.1'],
             'claimed_supported' => true,
         ], (new PhpSpssEngine())->identity());
+        self::assertTrue(PhpSpssEngine::isClaimedVersionSupported('v3.10.0'));
+        self::assertFalse(PhpSpssEngine::isClaimedVersionSupported('3.2.0'));
+        self::assertFalse(PhpSpssEngine::isClaimedVersionSupported('4.0.0'));
     }
 
     public function testSuccessfulMigrationAdvancesOlderIdentityVersion(): void
