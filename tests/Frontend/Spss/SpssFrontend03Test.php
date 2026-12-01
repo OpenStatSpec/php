@@ -20,7 +20,7 @@ final class SpssFrontend03Test extends TestCase
             (new SpssCompiler())->compile(SpssFrontendRequest::fromArray($payload));
             self::fail('Invalid request compiled.');
         } catch (TransformationFailure $failure) {
-            self::assertSame('plan_schema_invalid', $failure->diagnosticCode());
+            self::assertSame('request_schema_invalid', $failure->diagnosticCode());
         }
     }
 

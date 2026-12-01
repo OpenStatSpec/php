@@ -70,6 +70,7 @@ final readonly class SpssAdapter
         $catalog->createTables();
         (new TransformationAuditMigrator($this->connection->pdo))->migrate();
         $this->backfillLegacyDatasets($catalog);
+        $catalog->migrateVocabularies();
         CatalogOwnership::markCurrentVersion($this->connection->pdo);
     }
 

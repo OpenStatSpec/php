@@ -65,6 +65,9 @@ final class Parser
 
         while (!$this->check(TokenType::EndOfFile)) {
             $command = $this->current();
+            if (!$this->terminatorAhead()) {
+                $this->fail($command, 'Every SPSS command must end with a period.');
+            }
             if ($this->matchKeyword('RECODE')) {
                 $statements[] = $this->recode($command);
                 while ($this->officialV03 && $this->match(TokenType::Slash)) {
@@ -84,12 +87,6 @@ final class Parser
                 $statements[] = $this->valueLabels($command, true);
             } elseif ($this->matchKeyword('VALUE')) {
                 $this->consumeKeyword('LABELS', 'Expected LABELS after VALUE.');
-                $statements[] = $this->valueLabels($command);
-            } elseif ($this->matchKeyword('VAR')) {
-                $this->consumeKeyword('LAB', 'Expected LAB after VAR.');
-                $statements[] = $this->variableLabels($command);
-            } elseif ($this->matchKeyword('VAL')) {
-                $this->consumeKeyword('LAB', 'Expected LAB after VAL.');
                 $statements[] = $this->valueLabels($command);
             } elseif ($this->matchKeyword('EXECUTE')) {
                 $statements[] = new ExecuteStatement($command->line, $command->span);
@@ -254,7 +251,7 @@ final class Parser
             return new LiteralOperand($token->lexeme, $token->span);
         }
         if ($this->current()->isWord()) {
-            $token = $this->advance();
+            $token = $this->consumeIdentifier($message);
 
             return new VariableOperand($token->lexeme, $token->span);
         }
@@ -302,16 +299,10 @@ final class Parser
         do {
             [$variables, $spans] = $this->existingVariables('FORMATS requires variables and a format.', $this->officialV03);
             $this->consume(TokenType::LeftParenthesis, 'Expected ( before the format.');
-            $familyAndWidth = $this->consumeIdentifier('Expected an F format such as F8.2.');
-            if (preg_match('/\AF([1-9][0-9]*)\z/iD', $familyAndWidth->lexeme, $matches) !== 1) {
-                $this->fail($familyAndWidth, 'Only the numeric F format family is supported.', 'invalid_format');
-            }
-            $decimalToken = $this->consume(TokenType::Number, 'F format requires . followed by decimals.');
-            if (
-                $familyAndWidth->span->endOffset !== $decimalToken->span->startOffset
-                || preg_match('/\A\.([0-9]+)\z/D', $decimalToken->lexeme, $decimalMatches) !== 1
-            ) {
-                $this->fail($decimalToken, 'F format must use the Fwidth.decimals form.', 'invalid_format');
+            // The lexer reads Fw.d as one name because a name may contain an inner period.
+            $format = $this->consumeIdentifier('Expected an F format such as F8.2.');
+            if (preg_match('/\AF([1-9][0-9]*)(?:\.([0-9]+))?\z/iD', $format->lexeme, $matches) !== 1) {
+                $this->fail($format, 'Only the numeric F format family is supported.', 'invalid_format');
             }
             $rightParenthesis = $this->consume(TokenType::RightParenthesis, 'Expected ) after the format.');
             foreach ($variables as $index => $variable) {
@@ -319,7 +310,7 @@ final class Parser
                     $variable,
                     'F',
                     (int) $matches[1],
-                    (int) $decimalMatches[1],
+                    (int) ($matches[2] ?? 0),
                     $spans[$index],
                     SourceSpan::cover($spans[$index], $rightParenthesis->span),
                 );
@@ -547,7 +538,7 @@ final class Parser
                 $spans[$index] = SourceSpan::cover($spans[$index], $last->span);
                 $variables[$index] = new VariableRange($variables[$index], $last->lexeme, $spans[$index]);
             } else {
-                $variable = $this->advance();
+                $variable = $this->consumeIdentifier($message);
                 $variables[] = $variable->lexeme;
                 $spans[] = $variable->span;
             }
@@ -580,8 +571,22 @@ final class Parser
         if (!$this->current()->isWord()) {
             $this->fail($this->current(), $message);
         }
+        if ($this->current()->isReservedWord()) {
+            $this->fail($this->current(), sprintf('%s is a reserved word and cannot name a variable.', $this->current()->lexeme));
+        }
 
         return $this->advance();
+    }
+
+    private function terminatorAhead(): bool
+    {
+        for ($index = $this->position; $index < count($this->tokens); ++$index) {
+            if ($this->tokens[$index]->type === TokenType::Terminator) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function consumeKeyword(string $keyword, string $message): Token

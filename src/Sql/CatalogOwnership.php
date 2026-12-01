@@ -16,7 +16,13 @@ final class CatalogOwnership
     private const CONTRACT_ID = 'openstatspec-strict-wide-table-v1';
     private const MIGRATION_TABLE = 'openstatspec_schema_migration';
     private const AUDIT_TABLE = 'transformation_apply';
-    private const SCHEMA_VERSION = 4;
+    /** catalog_identity.schema_version: the version of the specification's sql/schema-outline.sql. */
+    private const IDENTITY_SCHEMA_VERSION = 1;
+    /** Releases before 0.9.0 stored their private migration counter (1..4) in catalog_identity. */
+    private const LEGACY_IDENTITY_MAXIMUM = 4;
+    /** Private migration counter, recorded in openstatspec_schema_migration only. */
+    private const SCHEMA_VERSION = 5;
+    private const AUDIT_MIGRATION_VERSION = 4;
 
     /** @return array<string, mixed> */
     public static function binding(PDO $pdo): array
@@ -64,18 +70,18 @@ final class CatalogOwnership
                 );
             }
             self::assertExclusiveNamespace($pdo);
-            self::createIdentity($pdo, $markerVersion);
+            self::createIdentity($pdo);
             return;
         }
         if (self::isRecognizedFullLegacyCatalog($pdo, $collisions)) {
             self::assertExclusiveNamespace($pdo);
-            self::createIdentity($pdo, 1);
+            self::createIdentity($pdo);
             $pdo->exec('CREATE TABLE ' . self::MIGRATION_TABLE . ' (version INTEGER NOT NULL PRIMARY KEY, applied_at TIMESTAMP NOT NULL)');
             return;
         }
         if (self::isRecognizedJournalOnlyLegacyCatalog($pdo, $collisions)) {
             self::assertExclusiveNamespace($pdo);
-            self::createIdentity($pdo, 1);
+            self::createIdentity($pdo);
             $pdo->exec('CREATE TABLE ' . self::MIGRATION_TABLE . ' (version INTEGER NOT NULL PRIMARY KEY, applied_at TIMESTAMP NOT NULL)');
             return;
         }
@@ -87,7 +93,7 @@ final class CatalogOwnership
             );
         }
 
-        self::createIdentity($pdo, 1);
+        self::createIdentity($pdo);
         $pdo->exec('CREATE TABLE ' . self::MIGRATION_TABLE . ' (version INTEGER NOT NULL PRIMARY KEY, applied_at TIMESTAMP NOT NULL)');
     }
 
@@ -105,7 +111,7 @@ final class CatalogOwnership
     private static function assertReady(PDO $pdo, bool $initialize): void
     {
         if (self::tableExists($pdo, self::IDENTITY_TABLE)) {
-            if (self::validateIdentity($pdo) < self::SCHEMA_VERSION || !self::currentMigrationComplete($pdo)) {
+            if (!self::currentMigrationComplete($pdo)) {
                 throw self::migrationRequired();
             }
             self::assertExclusiveNamespace($pdo);
@@ -139,12 +145,10 @@ final class CatalogOwnership
 
     public static function isFreshPending(PDO $pdo): bool
     {
-        if (!self::tableExists($pdo, self::IDENTITY_TABLE)
-            || !self::tableExists($pdo, self::MIGRATION_TABLE)
-            || self::validateIdentity($pdo) !== 1
-        ) {
+        if (!self::tableExists($pdo, self::IDENTITY_TABLE) || !self::tableExists($pdo, self::MIGRATION_TABLE)) {
             return false;
         }
+        self::validateIdentity($pdo);
         $objects = self::namespaceObjects($pdo);
         $tables = self::actualTableNames($objects);
         sort($tables);
@@ -164,18 +168,32 @@ final class CatalogOwnership
     public static function markCurrentVersion(PDO $pdo): void
     {
         self::validateIdentity($pdo);
-        if (!self::currentMigrationComplete($pdo)) {
+        if (!self::auditMigrationComplete($pdo, self::AUDIT_MIGRATION_VERSION)) {
             throw self::migrationRequired();
         }
+        $migration = match ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+            'mysql' => 'INSERT IGNORE INTO ' . self::MIGRATION_TABLE . ' (version, applied_at) VALUES (?, ?)',
+            default => 'INSERT INTO ' . self::MIGRATION_TABLE . ' (version, applied_at) VALUES (?, ?) ON CONFLICT (version) DO NOTHING',
+        };
+        $pdo->prepare($migration)->execute([self::SCHEMA_VERSION, gmdate('Y-m-d H:i:s')]);
         $statement = $pdo->prepare('UPDATE ' . self::IDENTITY_TABLE . ' SET schema_version = ? WHERE catalog_identity_key = 1');
-        $statement->execute([self::SCHEMA_VERSION]);
+        $statement->execute([self::IDENTITY_SCHEMA_VERSION]);
     }
 
     private static function currentMigrationComplete(PDO $pdo): bool
     {
+        return self::auditMigrationComplete($pdo, self::SCHEMA_VERSION)
+            // A catalogue completed by a release before 0.9.0 (identity 4, marker 4) stays usable;
+            // its legacy numeric vocabulary codes are accepted by the readers.
+            || (self::validateIdentity($pdo) === self::LEGACY_IDENTITY_MAXIMUM
+                && self::auditMigrationComplete($pdo, self::AUDIT_MIGRATION_VERSION));
+    }
+
+    private static function auditMigrationComplete(PDO $pdo, int $minimumMarker): bool
+    {
         return self::tableExists($pdo, self::MIGRATION_TABLE)
             && self::tableExists($pdo, self::AUDIT_TABLE)
-            && self::validateLegacyMarker($pdo) === self::SCHEMA_VERSION
+            && self::validateLegacyMarker($pdo) >= $minimumMarker
             && self::canSelectColumns($pdo, self::AUDIT_TABLE, self::auditColumns());
     }
 
@@ -205,11 +223,11 @@ final class CatalogOwnership
         ];
     }
 
-    private static function createIdentity(PDO $pdo, int $schemaVersion = self::SCHEMA_VERSION): void
+    private static function createIdentity(PDO $pdo): void
     {
         $pdo->exec("CREATE TABLE " . self::IDENTITY_TABLE . " (catalog_identity_key INTEGER NOT NULL PRIMARY KEY, contract_id VARCHAR(128) NOT NULL UNIQUE, schema_version INTEGER NOT NULL, created_at TIMESTAMP NOT NULL, CHECK (catalog_identity_key = 1), CHECK (contract_id = 'openstatspec-strict-wide-table-v1'))");
         $statement = $pdo->prepare('INSERT INTO ' . self::IDENTITY_TABLE . ' (catalog_identity_key, contract_id, schema_version, created_at) VALUES (?, ?, ?, ?)');
-        $statement->execute([1, self::CONTRACT_ID, $schemaVersion, gmdate('Y-m-d H:i:s')]);
+        $statement->execute([1, self::CONTRACT_ID, self::IDENTITY_SCHEMA_VERSION, gmdate('Y-m-d H:i:s')]);
     }
 
     private static function validateIdentity(PDO $pdo): int
@@ -224,7 +242,7 @@ final class CatalogOwnership
         if (!is_array($identity)
             || ($identity['contract_id'] ?? null) !== self::CONTRACT_ID
             || $schemaVersion < 1
-            || $schemaVersion > self::SCHEMA_VERSION
+            || $schemaVersion > self::LEGACY_IDENTITY_MAXIMUM
         ) {
             throw self::collision('The existing catalog_identity object has an unsupported owner, profile, or schema version.');
         }
@@ -283,7 +301,7 @@ final class CatalogOwnership
             return false;
         }
         if ($markerVersion >= 3) {
-            return $canonicalComplete && ($markerVersion < self::SCHEMA_VERSION || $auditPresent);
+            return $canonicalComplete && ($markerVersion < self::AUDIT_MIGRATION_VERSION || $auditPresent);
         }
         return $canonicalComplete || $legacyComplete;
     }

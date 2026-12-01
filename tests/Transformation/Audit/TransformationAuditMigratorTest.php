@@ -124,7 +124,7 @@ final class TransformationAuditMigratorTest extends TestCase
         );
     }
 
-    public function testAdapterMigrationRecordsFreshVersionsOneThroughFourExactlyOnce(): void
+    public function testAdapterMigrationRecordsFreshVersionsOneThroughFiveExactlyOnce(): void
     {
         $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $adapter = new SpssAdapter($pdo);
@@ -132,8 +132,8 @@ final class TransformationAuditMigratorTest extends TestCase
         $adapter->migrateCatalog();
         $adapter->migrateCatalog();
 
-        self::assertSame([1, 2, 3, 4], $this->migrationVersions($pdo));
-        self::assertSame(4, (int) $this->query($pdo, 'SELECT schema_version FROM catalog_identity')->fetchColumn());
+        self::assertSame([1, 2, 3, 4, 5], $this->migrationVersions($pdo));
+        self::assertSame(1, (int) $this->query($pdo, 'SELECT schema_version FROM catalog_identity')->fetchColumn());
         self::assertSame(
             ['transformation_apply'],
             $this->query($pdo, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'transformation_apply'")->fetchAll(PDO::FETCH_COLUMN),

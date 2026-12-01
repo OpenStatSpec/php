@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: OpenStatSpec/specification
-          ref: 864e84479f554b8ee250ffed44c4dfb963750d4a
+          ref: d76121ec343cf9614fb8ad2f8cc50f72ee29966e
           path: openstatspec-specification
       - uses: shivammathur/setup-php@v2
         with:
@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: OpenStatSpec/specification
-          ref: 864e84479f554b8ee250ffed44c4dfb963750d4a
+          ref: d76121ec343cf9614fb8ad2f8cc50f72ee29966e
           path: openstatspec-specification
       - uses: shivammathur/setup-php@v2
         with:
@@ -110,7 +110,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: OpenStatSpec/specification
-          ref: 864e84479f554b8ee250ffed44c4dfb963750d4a
+          ref: d76121ec343cf9614fb8ad2f8cc50f72ee29966e
           path: openstatspec-specification
       - uses: shivammathur/setup-php@v2
         with:
@@ -156,7 +156,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: OpenStatSpec/specification
-          ref: 864e84479f554b8ee250ffed44c4dfb963750d4a
+          ref: d76121ec343cf9614fb8ad2f8cc50f72ee29966e
           path: openstatspec-specification
       - uses: shivammathur/setup-php@v2
         with:
@@ -206,7 +206,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: OpenStatSpec/specification
-          ref: 864e84479f554b8ee250ffed44c4dfb963750d4a
+          ref: d76121ec343cf9614fb8ad2f8cc50f72ee29966e
           path: openstatspec-specification
       - uses: shivammathur/setup-php@v2
         with:

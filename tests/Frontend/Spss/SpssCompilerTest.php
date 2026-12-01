@@ -67,7 +67,7 @@ final class SpssCompilerTest extends TestCase
             SpssFrontendRequest::fromArray($payload);
             self::fail('An invalid frontend request unexpectedly passed validation.');
         } catch (TransformationFailure $failure) {
-            self::assertSame('plan_schema_invalid', $failure->diagnosticCode());
+            self::assertSame('request_schema_invalid', $failure->diagnosticCode());
             self::assertSame($path, $failure->diagnostics[0]->path);
         }
     }

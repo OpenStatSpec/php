@@ -17,9 +17,9 @@ final class CapabilityDeclarationTest extends TestCase
         $declaration = (new CapabilityDeclaration($pdo, new PhpSpssEngine()))->toArray();
         self::assertSame('openstatspec-database-io-v1', $declaration['database_io_policy']);
         self::assertSame('released', $declaration['specification_status']);
-        self::assertSame('v0.5.0', $declaration['specification_release']);
+        self::assertSame('v0.6.0', $declaration['specification_release']);
         self::assertSame(CapabilityDeclaration::SPECIFICATION_RELEASE, $declaration['specification_release']);
-        self::assertSame('864e84479f554b8ee250ffed44c4dfb963750d4a', $declaration['specification_commit']);
+        self::assertSame('d76121ec343cf9614fb8ad2f8cc50f72ee29966e', $declaration['specification_commit']);
         self::assertSame(CapabilityDeclaration::SPECIFICATION_COMMIT, $declaration['specification_commit']);
         self::assertMatchesRegularExpression('/^[0-9a-f]{40}$/', $declaration['specification_commit']);
         self::assertSame(['import', 'export', 'semantic_round_trip'], $declaration['directions']);
@@ -117,6 +117,7 @@ final class CapabilityDeclarationTest extends TestCase
                     'nan' => 'reject_before_mutation',
                     'positive_infinity' => 'reject_before_mutation',
                     'negative_infinity' => 'reject_before_mutation',
+                    'negative_zero' => 'reject_before_mutation',
                     'system_missing' => 'sql_null',
                 ], $profile['numeric_exception_policy']);
                 self::assertSame(65_504, $profile['storage_evidence']['text']['observed_value_bytes']);

@@ -19,6 +19,14 @@ final readonly class NormativeCatalog
 {
     private const SPEC_VERSION = '1.0';
 
+    /**
+     * Text vocabularies of the variable catalogue, indexed by the SPSS dictionary
+     * code that earlier releases stored as a numeric string.
+     */
+    public const MEASUREMENT_LEVELS = ['unknown', 'nominal', 'ordinal', 'scale'];
+    public const VARIABLE_ROLES = ['input', 'target', 'both', 'none', 'partition', 'split'];
+    public const DISPLAY_ALIGNMENTS = ['left', 'right', 'center'];
+
     public function __construct(private PDO $pdo) {}
 
     public function createTables(): void
@@ -73,6 +81,34 @@ final readonly class NormativeCatalog
                 $this->recordMigration(3);
             }
         }
+    }
+
+    /** Rewrite the legacy numeric vocabulary codes of earlier releases as text values. */
+    public function migrateVocabularies(): void
+    {
+        foreach ([
+            'measurement_level' => self::MEASUREMENT_LEVELS,
+            'variable_role' => self::VARIABLE_ROLES,
+            'display_alignment' => self::DISPLAY_ALIGNMENTS,
+        ] as $column => $values) {
+            $cases = '';
+            foreach ($values as $code => $text) {
+                $cases .= " WHEN '" . $code . "' THEN '" . $text . "'";
+            }
+            $this->pdo->exec(
+                'UPDATE variable SET ' . $column . ' = CASE ' . $column . $cases . ' END'
+                . " WHERE " . $column . " IN ('" . implode("', '", array_keys($values)) . "')",
+            );
+        }
+    }
+
+    /** @param array<int, string> $values */
+    private static function vocabularyText(mixed $code, array $values): string
+    {
+        if (!is_int($code) || !array_key_exists($code, $values)) {
+            throw new UnsupportedOperation(DiagnosticCode::InvalidSourceDataset, 'Unknown SPSS dictionary vocabulary code.');
+        }
+        return $values[$code];
     }
 
     /** Record one completed normative-catalogue migration idempotently. */
@@ -200,10 +236,10 @@ final readonly class NormativeCatalog
                 $this->format($variable['writeFormatFamily'] ?? null),
                 $this->integer($variable['writeFormatWidth'] ?? null),
                 $this->integer($variable['writeFormatDecimals'] ?? null),
-                isset($display['measure']) ? (string) $display['measure'] : null,
-                isset($variable['role']) ? (string) $variable['role'] : null,
+                isset($display['measure']) ? self::vocabularyText($display['measure'], self::MEASUREMENT_LEVELS) : null,
+                isset($variable['role']) ? self::vocabularyText($variable['role'], self::VARIABLE_ROLES) : null,
                 $this->integer($display['columns'] ?? null),
-                isset($display['alignment']) ? (string) $display['alignment'] : null,
+                isset($display['alignment']) ? self::vocabularyText($display['alignment'], self::DISPLAY_ALIGNMENTS) : null,
             ]);
             $this->storeMissingRules($variableIds[$index + 1], $variable);
             $this->storeVariableAttributes($variableIds[$index + 1], $variable['attributes'] ?? []);

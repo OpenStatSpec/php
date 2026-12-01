@@ -121,6 +121,13 @@ abstract class AbstractPdoSqlProfile implements PdoSqlProfile
                             $this->driverName() . ' rejects non-finite SPSS numeric values before mutation.',
                         );
                     }
+                    // The PDO profiles store negative zero as positive zero; a silent change is not conformant.
+                    if ($value === 0.0 && fdiv(1.0, $value) < 0) {
+                        throw new UnsupportedOperation(
+                            DiagnosticCode::TargetCapabilityExceeded,
+                            $this->driverName() . ' rejects negative-zero SPSS numeric values before mutation.',
+                        );
+                    }
                 } elseif ($value !== null && !is_int($value)) {
                     $this->invalidNumericValue();
                 }

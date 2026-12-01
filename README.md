@@ -6,8 +6,8 @@ It imports an unencrypted SPSS `.sav` or `.zsav` dataset into a relational datab
 
 ## Status
 
-PHP v0.8.1 targets released OpenStatSpec specification `v0.5.0` at immutable
-commit `864e84479f554b8ee250ffed44c4dfb963750d4a`
+PHP v0.9.0 targets released OpenStatSpec specification `v0.6.0` at immutable
+commit `d76121ec343cf9614fb8ad2f8cc50f72ee29966e`
 (`specification_status: released`). Composer derives the package version from its
 Git tag; it is independent of the specification version.
 
@@ -260,7 +260,7 @@ Run the local gate before committing:
 
 ```bash
 composer install
-# Checkout specification v0.5.0 at 864e84479f554b8ee250ffed44c4dfb963750d4a first.
+# Checkout specification v0.6.0 at d76121ec343cf9614fb8ad2f8cc50f72ee29966e first.
 OPENSTATSPEC_SPECIFICATION_DIR=/path/to/exact-specification-checkout composer check
 ```
 

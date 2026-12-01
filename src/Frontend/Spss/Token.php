@@ -35,6 +35,15 @@ final readonly class Token
         return $this->isWord() && strcasecmp($this->lexeme, $keyword) === 0;
     }
 
+    public function isReservedWord(): bool
+    {
+        return $this->isWord() && in_array(
+            strtoupper($this->lexeme),
+            ['AND', 'OR', 'NOT', 'TO', 'EQ', 'NE', 'LT', 'LE', 'GT', 'GE', 'BY', 'ALL', 'WITH'],
+            true,
+        );
+    }
+
     public function isWord(): bool
     {
         return in_array($this->type, [

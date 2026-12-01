@@ -2,6 +2,52 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-01
+
+Targets OpenStatSpec specification `v0.6.0` and passes its Conformance
+Supplement 0.6 manifests for every profile this adapter claims. The Frontend
+0.1 boundary case is skipped: PHP does not claim the Frontend 0.1 contract.
+
+### Changed
+
+- Frontend requests that break the request schema now fail with
+  `request_schema_invalid` instead of `plan_schema_invalid`. So do input
+  schemas with two names that are equal case-insensitively and numeric value
+  labels on a string variable.
+- Case-insensitive name matching lowercases each code point on its own, so
+  the context-sensitive final sigma rule of `mb_strtolower()` no longer
+  applies.
+- A `*` or `COMMENT` comment ends only at a period followed by whitespace or
+  the end of input. A name may contain an inner period (`a.b`). `AND`, `OR`,
+  `NOT`, `TO`, `EQ`, `NE`, `LT`, `LE`, `GT`, `GE`, `BY`, `ALL` and `WITH` are
+  never variable names or `INTO` targets. `FORMATS x (F8)` means `F8.0`.
+- `VAR LAB` and `VAL LAB` are no longer accepted as abbreviations; they fail
+  with `unsupported_spss_command`.
+- A replace recode whose target is not its source fails plan validation with
+  `target_already_exists` (before: `type_mismatch` at binding).
+- The catalogue stores `variable.measurement_level`, `variable_role` and
+  `display_alignment` as text (`nominal`, `input`, `left` and so on, with
+  `unknown` for an unknown measurement level). Readers still accept the
+  numeric codes that earlier releases wrote. `migrateCatalog()` rewrites them
+  as text.
+- `catalog_identity.schema_version` is now 1, the version of the
+  specification's `schema-outline.sql`. The adapter keeps its own migration
+  counter in `openstatspec_schema_migration`, now at 5. A catalogue completed
+  by 0.8.x stays usable without migration; run `migrateCatalog()` to convert
+  its vocabulary and identity.
+- Exported dataset and variable attributes are ordered by name in code-point
+  order on every server.
+
+### Fixed
+
+- Negative zero in a numeric case value, and in a MySQL-family dictionary
+  value, is refused before mutation (`target_capability_exceeded`). Before, it
+  was stored silently as positive zero. The Dolt capability declaration lists
+  the refusal.
+- A command at the end of the program without its terminating period now
+  fails with `spss_syntax_error` even when the command is unsupported or a
+  `*` comment that Frontend 0.2 does not accept.
+
 ## [0.8.4] - 2026-12-01
 
 ### Fixed
@@ -222,7 +268,11 @@ ownership checks are retained; this release requires no new migration.
 - Pinned active conformance fixtures and capabilities to released OpenStatSpec
   specification v0.1.0 at commit `d287c2cde9ade71f04e27dd012caec876901aed5`.
 
-[Unreleased]: https://github.com/OpenStatSpec/php/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/OpenStatSpec/php/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/OpenStatSpec/php/compare/v0.8.4...v0.9.0
+[0.8.4]: https://github.com/OpenStatSpec/php/compare/v0.8.3...v0.8.4
+[0.8.3]: https://github.com/OpenStatSpec/php/compare/v0.8.2...v0.8.3
+[0.8.2]: https://github.com/OpenStatSpec/php/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/OpenStatSpec/php/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/OpenStatSpec/php/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/OpenStatSpec/php/compare/v0.7.0...v0.7.1

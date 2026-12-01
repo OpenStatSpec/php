@@ -276,7 +276,7 @@ final readonly class PlanPreflight
             }
             if ($existing->variableId !== $source->variableId) {
                 throw TransformationFailure::at(
-                    'type_mismatch',
+                    'target_already_exists',
                     $path . '.target',
                     'Recode replace requires source and target to identify the same variable.',
                 );
