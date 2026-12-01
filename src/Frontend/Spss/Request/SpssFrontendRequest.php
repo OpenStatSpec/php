@@ -80,6 +80,6 @@ final readonly class SpssFrontendRequest
 
     private static function schema(string $path, string $message): never
     {
-        throw TransformationFailure::at('plan_schema_invalid', $path, $message);
+        throw TransformationFailure::at('request_schema_invalid', $path, $message);
     }
 }

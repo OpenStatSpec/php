@@ -112,6 +112,15 @@ final class Lexer
                 $start = $offset;
                 while ($offset < $length) {
                     $identifierCharacter = $this->characterAt($source, $offset, $line, $column);
+                    // A period is part of a name only when another name character follows it.
+                    if (
+                        $identifierCharacter === '.'
+                        && $offset + 1 < $length
+                        && $this->isIdentifierPart($this->characterAt($source, $offset + 1, $line, $column))
+                    ) {
+                        $this->advance($identifierCharacter, $offset, $line, $column);
+                        continue;
+                    }
                     if (!$this->isIdentifierPart($identifierCharacter)) {
                         break;
                     }
@@ -184,7 +193,7 @@ final class Lexer
             } else {
                 $this->advance($character, $offset, $line, $column);
             }
-            if (!$block && $character === '.') {
+            if (!$block && $character === '.' && ($offset >= strlen($source) || ctype_space($source[$offset]))) {
                 return;
             }
         }
@@ -288,7 +297,7 @@ final class Lexer
 
     private function isIdentifierPart(string $character): bool
     {
-        return preg_match('/\A[\p{L}\p{M}\p{N}]\z/uD', $character) === 1 || str_contains('_@#$', $character);
+        return preg_match('/\A[\p{L}\p{M}\p{Nd}]\z/uD', $character) === 1 || str_contains('_@#$', $character);
     }
 
     private function characterAt(string $source, int $offset, int $line, int $column): string

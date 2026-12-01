@@ -118,6 +118,6 @@ final class SchemaState
 
     private function key(string $name): string
     {
-        return mb_strtolower($name, 'UTF-8');
+        return InputSchema::matchKey($name);
     }
 }

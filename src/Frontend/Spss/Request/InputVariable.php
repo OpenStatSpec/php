@@ -35,6 +35,13 @@ final readonly class InputVariable
             self::schema('$.input_schema.variables[].measurement_level', 'Invalid measurement level.');
         }
         self::valueLabels($valueLabels, '$.input_schema.variables[].value_labels');
+        if ($storageKind === 'string') {
+            foreach ($valueLabels as $label) {
+                if ($label['value']['type'] !== 'string') {
+                    self::schema('$.input_schema.variables[].value_labels', 'A string variable cannot have a numeric value label.');
+                }
+            }
+        }
     }
 
     public static function fromArray(mixed $raw, string $path): self
@@ -208,6 +215,6 @@ final readonly class InputVariable
 
     private static function schema(string $path, string $message): never
     {
-        throw TransformationFailure::at('plan_schema_invalid', $path, $message);
+        throw TransformationFailure::at('request_schema_invalid', $path, $message);
     }
 }

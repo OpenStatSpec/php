@@ -215,7 +215,74 @@ final class OfficialInPlaceTransformation01Test extends TestCase
         self::assertFalse($pdo->inTransaction());
     }
 
-    private function fixture(): PDO
+    /** @param array<string, mixed> $case */
+    #[DataProvider('supplementCases')]
+    public function testSupplementCase(array $case): void
+    {
+        self::assertSame('sqlite', $case['database_profile']);
+        $before = $case['before'];
+        $after = $case['after'];
+        $pdo = $this->fixture((string) $before['dataset_id'], (string) $before['physical_table_name']);
+        $tablesBefore = $this->tables($pdo);
+        $datasetBefore = $this->rows($pdo, 'SELECT * FROM dataset');
+        self::assertSame($before['physical_table_schema'], $datasetBefore[0]['physical_table_schema']);
+        self::assertSame($before['dataset_count'], count($datasetBefore));
+        self::assertSame($before['persistent_data_table_count'], count($this->dataTables($pdo)));
+
+        $compiled = (new SpssCompiler())->compile(SpssFrontendRequest::fromArray([
+            'contract' => SpssFrontendRequest::CONTRACT,
+            'input_alias' => 'parent',
+            'input_schema' => ['variables' => [['name' => 'q1', 'storage_kind' => 'numeric']]],
+            'source_text' => (string) $case['source_text'],
+        ]));
+        (new InPlaceTransformationExecutor(new Connection($pdo)))->execute(new InPlaceApplyRequest(
+            $compiled->plan,
+            'parent',
+            (string) $before['dataset_id'],
+            $compiled->sourceHash,
+            'conformance-runner',
+        ));
+
+        $dataset = $this->rows($pdo, 'SELECT * FROM dataset');
+        self::assertCount($after['dataset_count'], $dataset);
+        self::assertSame($after['dataset_id'], $dataset[0]['dataset_id']);
+        self::assertSame($after['physical_table_schema'], $dataset[0]['physical_table_schema']);
+        self::assertSame($after['physical_table_name'], $dataset[0]['physical_table_name']);
+        self::assertSame($tablesBefore, $this->tables($pdo), 'forbidden artifacts');
+        self::assertSame([], $this->rows($pdo, "SELECT name FROM sqlite_temp_master WHERE type = 'table'"));
+        self::assertSame($after['persistent_data_table_count'], count($this->dataTables($pdo)));
+        $target = $this->rows($pdo, 'SELECT physical_name, storage_kind FROM variable WHERE source_name = ?', [$after['created_target']]);
+        self::assertCount(1, $target);
+        self::assertSame($after['created_target_storage_kind'], $target[0]['storage_kind']);
+        self::assertTrue($after['created_target_all_system_missing']);
+        self::assertSame([null, null, null, null, null, null, null], $this->column(
+            $pdo,
+            'SELECT "' . $target[0]['physical_name'] . '" FROM "' . $after['physical_table_name'] . '" ORDER BY __case_ordinal',
+        ));
+        $audit = $this->rows($pdo, 'SELECT * FROM transformation_apply');
+        self::assertCount(1, $audit);
+        foreach ($case['required_audit_fields'] as $field) {
+            self::assertArrayHasKey($field, $audit[0]);
+        }
+        self::assertSame($after['audit_physical_table_schema'], $audit[0]['physical_table_schema']);
+        self::assertSame('succeeded', $audit[0]['status']);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function supplementCases(): iterable
+    {
+        foreach (SpecificationManifest::load('conformance/in-place-transformation-0.1-supplement-1.json')['cases'] as $case) {
+            yield $case['id'] => [$case];
+        }
+    }
+
+    /** @return list<string> */
+    private function dataTables(PDO $pdo): array
+    {
+        return array_map('strval', $this->column($pdo, 'SELECT physical_table_name FROM dataset'));
+    }
+
+    private function fixture(string $datasetId = self::DATASET_ID, string $table = 'data_plan01'): PDO
     {
         if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
             self::markTestSkipped('PDO SQLite is not available.');
@@ -225,14 +292,14 @@ final class OfficialInPlaceTransformation01Test extends TestCase
         (new NormativeCatalog($pdo))->createTables();
         (new TransformationAuditMigrator($pdo))->migrate();
         CatalogOwnership::markCurrentVersion($pdo);
-        $pdo->exec('CREATE TABLE data_plan01 (__case_ordinal INTEGER NOT NULL PRIMARY KEY, q1 REAL NULL)');
+        $pdo->exec('CREATE TABLE ' . $table . ' (__case_ordinal INTEGER NOT NULL PRIMARY KEY, q1 REAL NULL)');
         $pdo->prepare(
             'INSERT INTO dataset (dataset_id, spec_version, source_format, physical_table_schema, physical_table_name, dataset_name, source_case_count, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        )->execute([self::DATASET_ID, '1.0', 'fixture', null, 'data_plan01', 'Plan 0.1 fixture', 7, '2026-08-17 00:00:00']);
+        )->execute([$datasetId, '1.0', 'fixture', null, $table, 'Plan 0.1 fixture', 7, '2026-08-17 00:00:00']);
         $pdo->prepare(
             'INSERT INTO variable (variable_id, dataset_id, source_ordinal, source_name, physical_name, storage_kind) VALUES (?, ?, ?, ?, ?, ?)',
-        )->execute(['88888888-8888-4888-8888-888888888888', self::DATASET_ID, 1, 'q1', 'q1', 'numeric']);
-        $insert = $pdo->prepare('INSERT INTO data_plan01 (__case_ordinal, q1) VALUES (?, ?)');
+        )->execute(['88888888-8888-4888-8888-888888888888', $datasetId, 1, 'q1', 'q1', 'numeric']);
+        $insert = $pdo->prepare('INSERT INTO ' . $table . ' (__case_ordinal, q1) VALUES (?, ?)');
         foreach ([[1, 1.0], [2, 2.0], [3, 3.0], [4, 4.0], [5, 5.0], [6, 6.0], [7, null]] as $row) {
             $insert->execute($row);
         }

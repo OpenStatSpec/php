@@ -152,6 +152,9 @@ final class TransformationPlan01Test extends TestCase
         foreach (SpecificationManifest::load('conformance/transformation-plan-0.1.json')['cases'] as $case) {
             yield $case['id'] => [$case];
         }
+        foreach (SpecificationManifest::load('conformance/transformation-plan-0.1-supplement-1.json')['cases'] as $case) {
+            yield 'supplement-1/' . $case['id'] => [$case];
+        }
     }
 
     /** @param array<string, mixed> $case */

@@ -273,9 +273,19 @@ final class PlanCodec
             $rules[] = $this->rule($rawRule, $path . '.rules[' . $index . ']');
         }
 
+        $source = $this->nonEmptyString($object['source'], $path . '.source');
+        $target = $this->targetName($object['target'], $path . '.target');
+        if ($targetMode === TargetMode::Replace && $target !== $source) {
+            throw TransformationFailure::at(
+                'target_already_exists',
+                $path . '.target',
+                'A replace recode must name its source as its target.',
+            );
+        }
+
         return new RecodeOperation(
-            $this->nonEmptyString($object['source'], $path . '.source'),
-            $this->targetName($object['target'], $path . '.target'),
+            $source,
+            $target,
             $targetMode,
             $rules,
             $this->result($object['unmatched'], $path . '.unmatched'),

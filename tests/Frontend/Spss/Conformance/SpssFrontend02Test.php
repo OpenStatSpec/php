@@ -20,14 +20,20 @@ final class SpssFrontend02Test extends TestCase
     {
         /** @var array<string, mixed> $requestPayload */
         $requestPayload = $case['request'];
-        $request = SpssFrontendRequest::fromArray($requestPayload);
-        self::assertSame($case['expected_source_hash'], $request->sourceHash(), (string) $case['id']);
+        self::assertSame(
+            $case['expected_source_hash'],
+            hash('sha256', str_replace(["\r\n", "\r"], "\n", (string) $requestPayload['source_text'])),
+            (string) $case['id'],
+        );
 
         try {
+            $request = SpssFrontendRequest::fromArray($requestPayload);
             $result = (new SpssCompiler())->compile($request);
         } catch (TransformationFailure $failure) {
             self::assertSame($case['expected_error'], $failure->diagnosticCode(), (string) $case['id']);
-            self::assertNotNull($failure->diagnostics[0]->span, (string) $case['id']);
+            if ($failure->diagnosticCode() !== 'request_schema_invalid') {
+                self::assertNotNull($failure->diagnostics[0]->span, (string) $case['id']);
+            }
 
             return;
         }
@@ -65,6 +71,41 @@ final class SpssFrontend02Test extends TestCase
     public function testOfficialFrontend03Case(array $case): void
     {
         $this->testOfficialFrontend02Case($case);
+    }
+
+    /** @param array<string, mixed> $case */
+    #[DataProvider('supplementCases')]
+    public function testSupplementCase(array $case): void
+    {
+        if ($case['id'] === '0.1/reject-frontend-0.2-command') {
+            self::markTestSkipped('PHP does not claim the Frontend 0.1 contract; under 0.2 and 0.3 COMPUTE is a supported command.');
+        }
+        $this->testOfficialFrontend02Case($case);
+    }
+
+    /**
+     * Supplement 1 of specification v0.6.0. The 0.1 cases run under the 0.2
+     * contract, as the published 0.1 cases do when the 0.3 manifest inherits them.
+     *
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function supplementCases(): iterable
+    {
+        foreach (['0.1', '0.2', '0.3'] as $version) {
+            $manifest = SpecificationManifest::load('conformance/spss-syntax-frontend-' . $version . '-supplement-1.json');
+            foreach ($manifest['cases'] as $case) {
+                if ($version === '0.1') {
+                    $case['request']['contract'] = SpssFrontendRequest::CONTRACT;
+                }
+                $case['id'] = $version . '/' . $case['id'];
+                yield $case['id'] => [$case];
+            }
+        }
+    }
+
+    public function testSupplementManifestCoverage(): void
+    {
+        self::assertCount(43, iterator_to_array(self::supplementCases()));
     }
 
     public function testOfficial03ManifestCoverage(): void
