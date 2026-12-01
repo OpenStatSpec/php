@@ -105,7 +105,7 @@ final class SpssFrontend02Test extends TestCase
 
     public function testSupplementManifestCoverage(): void
     {
-        self::assertCount(43, iterator_to_array(self::supplementCases()));
+        self::assertCount(44, iterator_to_array(self::supplementCases()));
     }
 
     public function testOfficial03ManifestCoverage(): void

@@ -26,9 +26,10 @@ Supplement 0.6 manifests for every profile this adapter claims. The Frontend
 - A replace recode whose target is not its source fails plan validation with
   `target_already_exists` (before: `type_mismatch` at binding).
 - The catalogue stores `variable.measurement_level`, `variable_role` and
-  `display_alignment` as text (`nominal`, `input`, `left` and so on); an
-  unknown measurement level is NULL. Readers still accept the numeric codes
-  that earlier releases wrote. `migrateCatalog()` rewrites them as text.
+  `display_alignment` as text (`nominal`, `input`, `left` and so on, with
+  `unknown` for an unknown measurement level). Readers still accept the
+  numeric codes that earlier releases wrote. `migrateCatalog()` rewrites them
+  as text.
 - `catalog_identity.schema_version` is now 1, the version of the
   specification's `schema-outline.sql`. The adapter keeps its own migration
   counter in `openstatspec_schema_migration`, now at 5. A catalogue completed
@@ -44,7 +45,8 @@ Supplement 0.6 manifests for every profile this adapter claims. The Frontend
   was stored silently as positive zero. The Dolt capability declaration lists
   the refusal.
 - A command at the end of the program without its terminating period now
-  fails with `spss_syntax_error` even when the command is unsupported.
+  fails with `spss_syntax_error` even when the command is unsupported or a
+  `*` comment that Frontend 0.2 does not accept.
 
 ## [0.8.4] - 2026-12-01
 

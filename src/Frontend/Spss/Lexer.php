@@ -39,10 +39,12 @@ final class Lexer
                     $this->comment($source, $offset, $line, $column, false);
                     continue;
                 }
+                // The termination rule comes first: trailing text without its period is a syntax error.
+                $terminated = preg_match('/\.(?:\s|\z)/', $source, offset: $offset) === 1;
                 $this->fail(
                     new SourceSpan($offset, $offset + 1, $line, $column, $line, $column + 1),
-                    'Leading-star comments are not supported.',
-                    'unsupported_spss_command',
+                    $terminated ? 'Leading-star comments are not supported.' : 'Every SPSS command must end with a period.',
+                    $terminated ? 'unsupported_spss_command' : 'spss_syntax_error',
                 );
             }
 

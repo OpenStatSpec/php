@@ -21,10 +21,9 @@ final readonly class NormativeCatalog
 
     /**
      * Text vocabularies of the variable catalogue, indexed by the SPSS dictionary
-     * code that earlier releases stored as a numeric string. Measurement level 0
-     * (unknown) is stored as NULL.
+     * code that earlier releases stored as a numeric string.
      */
-    public const MEASUREMENT_LEVELS = [1 => 'nominal', 2 => 'ordinal', 3 => 'scale'];
+    public const MEASUREMENT_LEVELS = ['unknown', 'nominal', 'ordinal', 'scale'];
     public const VARIABLE_ROLES = ['input', 'target', 'both', 'none', 'partition', 'split'];
     public const DISPLAY_ALIGNMENTS = ['left', 'right', 'center'];
 
@@ -88,13 +87,13 @@ final readonly class NormativeCatalog
     public function migrateVocabularies(): void
     {
         foreach ([
-            'measurement_level' => [0 => null] + self::MEASUREMENT_LEVELS,
+            'measurement_level' => self::MEASUREMENT_LEVELS,
             'variable_role' => self::VARIABLE_ROLES,
             'display_alignment' => self::DISPLAY_ALIGNMENTS,
         ] as $column => $values) {
             $cases = '';
             foreach ($values as $code => $text) {
-                $cases .= " WHEN '" . $code . "' THEN " . ($text === null ? 'NULL' : "'" . $text . "'");
+                $cases .= " WHEN '" . $code . "' THEN '" . $text . "'";
             }
             $this->pdo->exec(
                 'UPDATE variable SET ' . $column . ' = CASE ' . $column . $cases . ' END'
@@ -103,8 +102,8 @@ final readonly class NormativeCatalog
         }
     }
 
-    /** @param array<int, string|null> $values */
-    private static function vocabularyText(mixed $code, array $values): ?string
+    /** @param array<int, string> $values */
+    private static function vocabularyText(mixed $code, array $values): string
     {
         if (!is_int($code) || !array_key_exists($code, $values)) {
             throw new UnsupportedOperation(DiagnosticCode::InvalidSourceDataset, 'Unknown SPSS dictionary vocabulary code.');
@@ -237,7 +236,7 @@ final readonly class NormativeCatalog
                 $this->format($variable['writeFormatFamily'] ?? null),
                 $this->integer($variable['writeFormatWidth'] ?? null),
                 $this->integer($variable['writeFormatDecimals'] ?? null),
-                isset($display['measure']) ? self::vocabularyText($display['measure'], [0 => null] + self::MEASUREMENT_LEVELS) : null,
+                isset($display['measure']) ? self::vocabularyText($display['measure'], self::MEASUREMENT_LEVELS) : null,
                 isset($variable['role']) ? self::vocabularyText($variable['role'], self::VARIABLE_ROLES) : null,
                 $this->integer($display['columns'] ?? null),
                 isset($display['alignment']) ? self::vocabularyText($display['alignment'], self::DISPLAY_ALIGNMENTS) : null,

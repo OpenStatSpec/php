@@ -81,7 +81,7 @@ final readonly class CanonicalWideTableExporter
                 label: $variable['variable_label'] === null ? null : $this->text($variable['variable_label']),
                 valueLabels: new ValueLabelSet($labels, [$name]),
                 missingValues: $this->missingValues($missingByVariable[$variableId] ?? []),
-                measure: Measure::from($this->vocabularyCode($variable['measurement_level'], [0 => 'unknown'] + NormativeCatalog::MEASUREMENT_LEVELS) ?? 0),
+                measure: Measure::from($this->vocabularyCode($variable['measurement_level'], NormativeCatalog::MEASUREMENT_LEVELS) ?? 0),
                 alignment: Alignment::from($this->vocabularyCode($variable['display_alignment'], NormativeCatalog::DISPLAY_ALIGNMENTS) ?? 0),
                 columns: max(0, $this->integer($variable['display_width'] ?? 8)),
                 role: VariableRole::from($this->vocabularyCode($variable['variable_role'], NormativeCatalog::VARIABLE_ROLES) ?? 0),

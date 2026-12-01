@@ -20,7 +20,7 @@ final class ManifestInventoryTest extends TestCase
 
     public function testPinnedSupplementManifestInventory(): void
     {
-        self::assertCount(15, SpecificationManifest::load('conformance/spss-syntax-frontend-0.1-supplement-1.json')['cases']);
+        self::assertCount(16, SpecificationManifest::load('conformance/spss-syntax-frontend-0.1-supplement-1.json')['cases']);
         self::assertCount(14, SpecificationManifest::load('conformance/spss-syntax-frontend-0.2-supplement-1.json')['cases']);
         self::assertCount(14, SpecificationManifest::load('conformance/spss-syntax-frontend-0.3-supplement-1.json')['cases']);
         self::assertCount(2, SpecificationManifest::load('conformance/transformation-plan-0.1-supplement-1.json')['cases']);

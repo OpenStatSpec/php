@@ -417,8 +417,7 @@ final class OfficialSpssConformanceManifestTest extends TestCase
             'weight_variable' => self::assertSame(1, $count('SELECT COUNT(*) FROM dataset_weight_variable WHERE dataset_id = ?')),
             'variable_labels' => self::assertGreaterThan(0, $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND variable_label IS NOT NULL')),
             'print_write_formats' => self::assertSame($count('SELECT COUNT(*) FROM variable WHERE dataset_id = ?'), $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND print_format_family IS NOT NULL AND write_format_family IS NOT NULL')),
-            // An unknown measurement level is stored as NULL (Conformance Supplement 0.6).
-            'measurement_level' => self::assertGreaterThan(0, $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND measurement_level IS NOT NULL')),
+            'measurement_level' => self::assertSame($count('SELECT COUNT(*) FROM variable WHERE dataset_id = ?'), $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND measurement_level IS NOT NULL')),
             'variable_role' => self::assertSame($count('SELECT COUNT(*) FROM variable WHERE dataset_id = ?'), $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND variable_role IS NOT NULL')),
             'display_width' => self::assertSame($count('SELECT COUNT(*) FROM variable WHERE dataset_id = ?'), $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND display_width IS NOT NULL')),
             'display_alignment' => self::assertSame($count('SELECT COUNT(*) FROM variable WHERE dataset_id = ?'), $count('SELECT COUNT(*) FROM variable WHERE dataset_id = ? AND display_alignment IS NOT NULL')),
