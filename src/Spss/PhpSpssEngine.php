@@ -16,8 +16,8 @@ final class PhpSpssEngine implements SpssEngine
     public const PACKAGE = 'openstatspec/spss-sav';
     public const READER_CLASS = 'SPSS\\Sav\\Reader';
     public const WRITER_CLASS = 'SPSS\\Sav\\Writer';
-    public const CLAIMED_VERSION_RANGE = '>=3.0.0 <4.0.0';
-    public const CI_TESTED_VERSIONS = ['3.2.0'];
+    public const CLAIMED_VERSION_RANGE = '>=3.2.1 <4.0.0';
+    public const CI_TESTED_VERSIONS = ['3.2.1'];
 
     public function isAvailable(): bool
     {
@@ -42,7 +42,10 @@ final class PhpSpssEngine implements SpssEngine
 
     public static function isClaimedVersionSupported(?string $version): bool
     {
-        return is_string($version) && preg_match('/^v?3\.\d+\.\d+(?:[-+].*)?$/', $version) === 1;
+        // 3.2.1 is the first release that writes the weight index as the physical slot.
+        return is_string($version)
+            && preg_match('/^v?(3\.\d+\.\d+)(?:[-+].*)?$/', $version, $match) === 1
+            && version_compare($match[1], '3.2.1', '>=');
     }
 
     /** @return array<string, bool> */

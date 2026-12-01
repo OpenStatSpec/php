@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-01
+
+### Fixed
+
+- SPSS export keeps the weight variable when a string wider than 8 bytes comes
+  before it. The SAV writer stored the weight as a logical position instead of
+  the 8-byte slot SPSS expects, so the weight was lost on reading. Requires
+  `openstatspec/spss-sav` 3.2.1, which counts the slots itself; it is now the
+  CI-tested engine version and the lower bound of the claimed engine range
+  (`>=3.2.1 <4.0.0`). Found in Datuno.
+
 ## [0.8.3] - 2026-11-22
 
 ### Fixed

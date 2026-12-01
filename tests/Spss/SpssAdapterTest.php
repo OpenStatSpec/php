@@ -56,12 +56,15 @@ final class SpssAdapterTest extends TestCase
         self::assertTrue(class_exists(Dataset::class));
         self::assertSame([
             'package' => 'openstatspec/spss-sav',
-            'version' => '3.2.0',
-            'active_version' => '3.2.0',
-            'claimed_version_range' => '>=3.0.0 <4.0.0',
-            'ci_tested_versions' => ['3.2.0'],
+            'version' => '3.2.1',
+            'active_version' => '3.2.1',
+            'claimed_version_range' => '>=3.2.1 <4.0.0',
+            'ci_tested_versions' => ['3.2.1'],
             'claimed_supported' => true,
         ], (new PhpSpssEngine())->identity());
+        self::assertTrue(PhpSpssEngine::isClaimedVersionSupported('v3.10.0'));
+        self::assertFalse(PhpSpssEngine::isClaimedVersionSupported('3.2.0'));
+        self::assertFalse(PhpSpssEngine::isClaimedVersionSupported('4.0.0'));
     }
 
     public function testSuccessfulMigrationAdvancesOlderIdentityVersion(): void
@@ -807,6 +810,33 @@ final class SpssAdapterTest extends TestCase
                 self::assertSame($before, self::rows($pdo, 'SELECT total_changes() AS changes'));
                 unlink($target);
             }
+        } finally {
+            @unlink($source);
+            @unlink($target);
+        }
+    }
+
+    public function testRealExportKeepsWeightAfterLongString(): void
+    {
+        $source = sys_get_temp_dir() . '/oss-weight-' . bin2hex(random_bytes(8)) . '.sav';
+        $target = $source . '.out.sav';
+        $engine = new PhpSpssEngine();
+        $adapter = new SpssAdapter(new PDO('sqlite::memory:'), $engine);
+        $numeric = new VariableFormat(5, 8, 2);
+        try {
+            // A 20-byte string takes three 8-byte slots, so the weight is slot 4, not ordinal 2.
+            $engine->write($source, new Dataset(
+                new VariableDictionary([
+                    new VariableMetadata('Comment', VariableType::STRING, 20, new VariableFormat(1, 20), new VariableFormat(1, 20)),
+                    new VariableMetadata('Weight', VariableType::NUMERIC, 0, $numeric, $numeric),
+                ]),
+                [['abc', 1.5]],
+                new FileMetadata(weightVariableName: 'Weight'),
+            ));
+            $adapter->import($source, 'weighted');
+            $adapter->export('weighted', $target);
+
+            self::assertSame('Weight', $engine->read($target)->metadata->weightVariableName);
         } finally {
             @unlink($source);
             @unlink($target);
