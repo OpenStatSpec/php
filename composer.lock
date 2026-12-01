@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "bf5a0e31daabf051cf31dcd0b0a0080d",
+    "content-hash": "37e04a9f480f66ac21199079ae642387",
     "packages": [
         {
             "name": "brick/math",
@@ -67,16 +67,16 @@
         },
         {
             "name": "openstatspec/spss-sav",
-            "version": "3.2.0",
+            "version": "3.2.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/OpenStatSpec/php-spss.git",
-                "reference": "a8a6d744d424eb43182f5402ca669f1fd2c45ee9"
+                "reference": "19fed388ef1858c109555660b3be050f8d364701"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/OpenStatSpec/php-spss/zipball/a8a6d744d424eb43182f5402ca669f1fd2c45ee9",
-                "reference": "a8a6d744d424eb43182f5402ca669f1fd2c45ee9",
+                "url": "https://api.github.com/repos/OpenStatSpec/php-spss/zipball/19fed388ef1858c109555660b3be050f8d364701",
+                "reference": "19fed388ef1858c109555660b3be050f8d364701",
                 "shasum": ""
             },
             "require": {
@@ -213,7 +213,7 @@
                 "issues": "https://github.com/OpenStatSpec/php-spss/issues",
                 "source": "https://github.com/OpenStatSpec/php-spss"
             },
-            "time": "2026-11-09T16:44:14+00:00"
+            "time": "2026-12-01T14:20:36+00:00"
         }
     ],
     "packages-dev": [
